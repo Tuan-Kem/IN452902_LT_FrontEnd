@@ -1,11 +1,12 @@
 // Trang chi tiết: đọc id từ URL (event-detail.html?id=…), tải sự kiện và điền vào khung HTML có sẵn.
-import { getEvent } from './api.js';
-import { renderStatus } from './render.js';
 // TODO(ch3-T5): import thêm getClub (api.js), getClubImage (club-images.js),
 // createEventMeta + createTime (render.js), getSeatsLeft + getSeatStatus (utils/format.ts) khi cần.
+
+
+import { getClub, getEvent } from './api.js';
+import { getClubImage } from './club-images.js';
 import { createEventMeta, createTime, renderStatus } from './render.js';
 import { getSeatsLeft, getSeatStatus } from './utils/format.ts';
-
 
 const statusBox = document.querySelector('#detail-status');
 const article = document.querySelector('#event-detail');
