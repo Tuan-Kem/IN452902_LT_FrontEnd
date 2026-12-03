@@ -86,7 +86,7 @@ const badgeTones = {
 function Badge({ tone, children }: { tone: keyof typeof badgeTones; children: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-bold tracking-wide uppercase ${badgeTones[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-bold tracking-wide uppercase ${badgeTones[tone]}`} 
     >
       {tone === 'warning' && (
         <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-current" />
