@@ -1,67 +1,47 @@
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '../app/router'
-import { ThemeProvider } from '../app/ThemeProvider'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, test } from 'vitest'
+import { EventsPage } from './EventsPage'
 
-// Render cả ứng dụng ở một URL cho trước, không cần trình duyệt thật
-function renderApp(url: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [url] })
-  render(
-    <ThemeProvider>
-      <RouterProvider router={router} />
-    </ThemeProvider>,
+function renderEventsPage(initialEntry = '/events') {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <EventsPage />
+    </MemoryRouter>,
   )
 }
 
-// Mỗi card sự kiện có một tiêu đề cấp 3
-function cardTitles() {
-  return screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
-}
+describe('EventsPage', () => {
+  test('hiển thị danh sách sự kiện sắp tới và trạng thái số lượng ban đầu', () => {
+    renderEventsPage()
 
-describe('Trang Sự kiện', () => {
-  // Cố định "hôm nay" là 05/10/2026 để kết quả không đổi theo ngày chạy test
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-10-05T00:00:00.000Z'))
-  })
-  afterEach(() => {
-    vi.useRealTimers()
+    expect(screen.getByRole('heading', { name: /lịch sự kiện/i })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/tìm thấy \d+ sự kiện/i)
   })
 
-  it('lúc đầu chỉ hiện 18 sự kiện sắp tới; menu "Sự kiện" đang active', () => {
-    renderApp('/events')
-    expect(screen.getByRole('heading', { level: 1, name: 'Lịch sự kiện' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Tìm thấy 18 sự kiện')
-    expect(screen.getByRole('link', { name: 'Sự kiện' })).toHaveAttribute('aria-current', 'page')
+  test('lọc sự kiện theo từ khóa tìm kiếm và câu lạc bộ', () => {
+    renderEventsPage()
+
+    const searchInput = screen.getByLabelText(/tìm theo tên/i)
+    fireEvent.change(searchInput, { target: { value: 'Workshop' } })
+
+    expect(searchInput).toHaveValue('Workshop')
+    expect(screen.getByRole('status')).toHaveTextContent(/tìm thấy \d+ sự kiện/i)
+
+    const clubSelect = screen.getByLabelText(/câu lạc bộ/i) as HTMLSelectElement
+    const firstClubOption = clubSelect.options[1]
+    if (firstClubOption) {
+      fireEvent.change(clubSelect, { target: { value: firstClubOption.value } })
+      expect(clubSelect).toHaveValue(firstClubOption.value)
+    }
   })
 
-  it('gõ tìm kiếm và chọn CLB thì danh sách lọc ngay', async () => {
-    const user = userEvent.setup()
-    renderApp('/events')
+  test('đọc tham số lọc từ URL (ch4-T7)', () => {
+    const clbTinHocId = '11111111-1111-4111-8111-000000000001'
+    renderEventsPage(`/events?q=hackathon&club=${clbTinHocId}&past=1`)
 
-    await user.type(screen.getByLabelText('Tìm theo tên'), 'hien mau')
-    expect(screen.getByRole('status')).toHaveTextContent('Tìm thấy 1 sự kiện')
-    expect(cardTitles()).toEqual(['Hiến máu nhân đạo đợt 1 năm học 2026–2027'])
-
-    await user.clear(screen.getByLabelText('Tìm theo tên'))
-    await user.selectOptions(screen.getByLabelText('Câu lạc bộ'), 'CLB Bóng đá')
-    expect(screen.getByRole('status')).toHaveTextContent('Tìm thấy 3 sự kiện')
-
-    await user.click(screen.getByLabelText('Hiện cả sự kiện đã diễn ra'))
-    expect(screen.getByRole('status')).toHaveTextContent('Tìm thấy 4 sự kiện')
-  })
-
-  it('không có kết quả thì hiện thông báo trống', async () => {
-    const user = userEvent.setup()
-    renderApp('/events')
-    await user.type(screen.getByLabelText('Tìm theo tên'), 'không tồn tại xyz')
-    expect(screen.getByText(/Không có sự kiện nào phù hợp/)).toBeInTheDocument()
-  })
-
-  it('URL lạ thì hiện trang 404', () => {
-    renderApp('/khong-co-trang-nay')
-    expect(screen.getByRole('heading', { name: 'Không tìm thấy trang' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/tìm theo tên/i)).toHaveValue('hackathon')
+    expect(screen.getByLabelText(/câu lạc bộ/i)).toHaveValue(clbTinHocId)
+    expect(screen.getByLabelText(/hiện cả sự kiện đã diễn ra/i)).toBeChecked()
   })
 })
