@@ -27,11 +27,48 @@ export function setupInterceptors(client: AxiosInstance, hooks: AuthHooks): () =
   //     - nếu là ApiError 401, đang có token và KHÔNG phải URL /api/auth/* (isAuthUrl) → hooks.onLogout()
   //     - throw lỗi đã chuẩn hoá
   //  3. Trả về hàm gỡ interceptor (interceptors.request.eject(id), interceptors.response.eject(id))
+
+
+
+
+
   // ★ TODO(ch5-T7): nếu có hooks.refresh, gặp 401 mà canRetry(...) đúng thì thử
   //     createRefreshHandler(client, hooks.refresh) trước khi đăng xuất.
-  void client
-  void hooks
-  return () => {}
+  // 1. Request: có token thì gắn header Authorization
+  const requestId = client.interceptors.request.use((config) => {
+    const token = hooks.getToken()
+    if (token) config.headers.set('Authorization', `Bearer ${token}`)
+    return config
+  })
+
+  const retryWithNewToken = hooks.refresh ? createRefreshHandler(client, hooks.refresh) : null
+
+  // 2. Response: thành công thì cho qua; lỗi thì chuẩn hoá về ApiError
+  const responseId = client.interceptors.response.use(
+    (response) => response,
+    async (error: unknown) => {
+      if (retryWithNewToken && axios.isAxiosError(error) && canRetry(error.config, error.response?.status)) {
+        try {
+          return await retryWithNewToken(error.config!)
+        } catch {
+          // refresh thất bại → rơi xuống xử lý 401 bên dưới
+        }
+      }
+      const normalized = normalizeAxiosError(error)
+      // 401 khi đang có token = token hết hạn/không hợp lệ → đăng xuất.
+      // Bỏ qua /api/auth/* (vd. đăng nhập sai mật khẩu không phải là "hết phiên").
+      const isAuthCall = axios.isAxiosError(error) && isAuthUrl(error.config?.url)
+      if (normalized instanceof ApiError && normalized.status === 401 && hooks.getToken() && !isAuthCall) {
+        hooks.onLogout()
+      }
+      throw normalized
+    },
+  )
+
+  return () => {
+    client.interceptors.request.eject(requestId)
+    client.interceptors.response.eject(responseId)
+  }
 }
 
 export function isAuthUrl(url: string | undefined): boolean {
