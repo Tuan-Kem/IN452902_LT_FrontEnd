@@ -43,8 +43,16 @@ export function useCurrentMember() {
 export function useLogin() {
   return useMutation({
     mutationFn: async (values: LoginValues): Promise<Member> => {
-      void values
-      throw new Error('TODO(ch5-T5): viết useLogin')
+      const token = await authApi.login(values)
+      useAuthStore.getState().setToken(token) // để request /me sau đây có header Bearer
+      try {
+        const member = await authApi.me()
+        useAuthStore.getState().setSession(token, member)
+        return member
+      } catch (error) {
+        useAuthStore.getState().clear()
+        throw error
+      }
     },
   })
 }

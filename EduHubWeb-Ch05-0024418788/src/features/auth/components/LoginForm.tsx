@@ -1,7 +1,10 @@
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
+import { applyServerErrors } from '../../../shared/lib/form-errors'
 import { Button } from '../../../shared/ui/Button'
 import { FormField, inputClass } from '../../../shared/ui/FormField'
-import type { LoginValues } from '../model/auth.schema'
+import { useLogin } from '../hooks/use-auth'
+import { loginSchema, type LoginValues } from '../model/auth.schema'
 import type { Member } from '../model/member'
 
 // TODO(ch5-T5): hoàn thiện form đăng nhập (mẫu: RegisterForm.tsx cùng thư mục)
@@ -11,15 +14,20 @@ import type { Member } from '../model/member'
 //   - nút gửi: disabled khi isSubmitting, chữ "Đang đăng nhập…"
 // Test: src/pages/pages.test.tsx ("đăng nhập sai → hiện lỗi của server…")
 export function LoginForm({ onSuccess }: { onSuccess: (member: Member) => void }) {
+  const login = useLogin()
   const {
     register,
     handleSubmit,
-    formState: { errors },
-  } = useForm<LoginValues>({ defaultValues: { email: '', password: '' } })
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } })
 
   const submit = handleSubmit(async (values) => {
-    void values
-    void onSuccess
+    try {
+      onSuccess(await login.mutateAsync(values))
+    } catch (error) {
+      applyServerErrors(error, setError) // 401 → "Email hoặc mật khẩu không đúng."
+    }
   })
 
   return (
@@ -51,8 +59,8 @@ export function LoginForm({ onSuccess }: { onSuccess: (member: Member) => void }
           className={inputClass}
         />
       </FormField>
-      <Button type="submit" className="justify-self-start">
-        Đăng nhập
+      <Button type="submit" disabled={isSubmitting} className="justify-self-start">
+        {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
       </Button>
     </form>
   )
