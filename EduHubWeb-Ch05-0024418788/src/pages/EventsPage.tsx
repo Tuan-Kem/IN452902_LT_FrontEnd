@@ -1,27 +1,49 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ClubFilter } from '../features/clubs/components/ClubFilter'
 import { useClubs } from '../features/clubs/hooks/use-clubs'
 import { EventList } from '../features/events/components/EventList'
 import { SearchBar } from '../features/events/components/SearchBar'
 import { useEvents } from '../features/events/hooks/use-events'
+import { totalPages } from '../shared/api/pagination'
 import { ErrorState } from '../shared/ui/ErrorState'
 import { PageContainer } from '../shared/ui/PageContainer'
+import { Pagination } from '../shared/ui/Pagination'
 import { Spinner } from '../shared/ui/Spinner'
 
 const PAGE_SIZE = 9
 
 export function EventsPage() {
-  // TODO(ch5-T4): đưa bộ lọc lên URL bằng useSearchParams (react-router):
-  //   /events?q=hien+mau&clubId=<id>&past=1&page=2 — dán link vào tab mới phải ra đúng kết quả.
-  //   - Đọc q, clubId, past ('1' = hiện cả sự kiện đã qua), page (mặc định 1) từ searchParams
-  //   - Gọi useEvents({ q, clubId, from: past ? undefined : now, page, pageSize: PAGE_SIZE })
-  //   - SearchBar.onSearch, ClubFilter.onChange, checkbox: cập nhật URL (đổi bộ lọc → bỏ page để về trang 1)
-  //   - Dưới danh sách: <Pagination page totalPages={totalPages(events.data)} onChange …/> (shared/ui, shared/api/pagination)
-  //   - Khi đang tải trang mới (events.isPlaceholderData) làm mờ danh sách cũ
-  // Test: src/pages/pages.test.tsx ("lọc CLB thì URL đổi theo")
+  const [searchParams, setSearchParams] = useSearchParams()
+  const q = searchParams.get('q') ?? undefined
+  const clubId = searchParams.get('clubId') ?? undefined
+  const past = searchParams.get('past') === '1'
+  const page = Math.max(1, Number(searchParams.get('page')) || 1)
+
   const [now] = useState(() => new Date())
-  const events = useEvents({ from: now, page: 1, pageSize: PAGE_SIZE })
+  const events = useEvents({ q, clubId, from: past ? undefined : now, page, pageSize: PAGE_SIZE })
   const clubs = useClubs()
+
+  function updateFilter(patch: Record<string, string | undefined>) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('page')
+      for (const [key, val] of Object.entries(patch)) {
+        if (val) next.set(key, val)
+        else next.delete(key)
+      }
+      return next
+    })
+  }
+
+  function handlePageChange(nextPage: number) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (nextPage <= 1) next.delete('page')
+      else next.set('page', String(nextPage))
+      return next
+    })
+  }
 
   return (
     <PageContainer>
@@ -32,10 +54,19 @@ export function EventsPage() {
       </p>
 
       <div className="mb-6 grid gap-4 rounded-md border border-line bg-surface p-4 sm:grid-cols-[2fr_1fr]">
-        <SearchBar defaultValue="" onSearch={() => {}} />
-        <ClubFilter clubs={clubs.data ?? []} value="" onChange={() => {}} />
+        <SearchBar defaultValue={q ?? ''} onSearch={(val) => updateFilter({ q: val.trim() || undefined })} />
+        <ClubFilter
+          clubs={clubs.data ?? []}
+          value={clubId ?? ''}
+          onChange={(val) => updateFilter({ clubId: val || undefined })}
+        />
         <label className="flex items-center gap-2 sm:col-span-2">
-          <input type="checkbox" checked={false} onChange={() => {}} className="size-4.5 accent-primary" />
+          <input
+            type="checkbox"
+            checked={past}
+            onChange={(e) => updateFilter({ past: e.target.checked ? '1' : undefined })}
+            className="size-4.5 accent-primary"
+          />
           Hiện cả sự kiện đã diễn ra
         </label>
       </div>
@@ -49,7 +80,10 @@ export function EventsPage() {
           <p role="status" className="mb-4 text-sm text-ink-muted">
             Tìm thấy {events.data.totalCount} sự kiện
           </p>
-          <EventList events={events.data.items} clubs={clubs.data ?? []} now={now} />
+          <div className={events.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}>
+            <EventList events={events.data.items} clubs={clubs.data ?? []} now={now} />
+          </div>
+          <Pagination page={page} totalPages={totalPages(events.data)} onChange={handlePageChange} />
         </>
       )}
     </PageContainer>
