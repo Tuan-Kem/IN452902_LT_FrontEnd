@@ -51,6 +51,18 @@ const problemDetailsSchema = z.looseObject({
   errors: z.record(z.string(), z.array(z.string())).optional(),
 })
 
+function codeFromStatus(status: number | undefined): ApiErrorCode {
+  if (status === undefined) return 'network'
+  if (status === 400) return 'bad_request'
+  if (status === 401) return 'unauthorized'
+  if (status === 403) return 'forbidden'
+  if (status === 404) return 'not_found'
+  if (status === 409) return 'conflict'
+  if (status === 422) return 'unprocessable'
+  if (status >= 500) return 'server'
+  return 'unknown'
+}
+
 /**
  * Hàm dùng chung cho mọi đường HTTP (interceptor axios ở Ch5, serverFetch ở Ch6):
  * nhận mã trạng thái + body lỗi → ApiError.
@@ -63,9 +75,17 @@ export function toApiError(status: number | undefined, body: unknown): ApiError 
   //  3. fieldErrors: với mỗi field trong problem.errors, lấy câu lỗi ĐẦU TIÊN
   //  4. message: dùng problem.detail; riêng 'server' và 'network' để undefined (dùng câu mặc định,
   //     không lộ chi tiết kỹ thuật của server)
-  void problemDetailsSchema
-  void body
-  return new ApiError({ status: status ?? 0, code: 'unknown' })
+  const code = codeFromStatus(status)
+  const parsed = problemDetailsSchema.safeParse(body)
+  const problem = parsed.success ? parsed.data : {}
+
+  const fieldErrors: FieldErrors = {}
+  for (const [field, messages] of Object.entries(problem.errors ?? {})) {
+    if (messages[0]) fieldErrors[field] = messages[0]
+  }
+  const message = code === 'server' || code === 'network' ? undefined : problem.detail
+
+  return new ApiError({ status: status ?? 0, code, message, fieldErrors })
 }
 
 export function isApiError(error: unknown): error is ApiError {
