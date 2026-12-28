@@ -1,8 +1,11 @@
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
+import { applyServerErrors } from '../../../shared/lib/form-errors'
 import { Button } from '../../../shared/ui/Button'
 import { FormField, inputClass } from '../../../shared/ui/FormField'
 import type { Club } from '../../clubs/model/club'
-import type { EventFormInput, EventFormValues } from '../model/event-form.schema'
+import { eventFormSchema, type EventFormInput, type EventFormValues } from '../model/event-form.schema'
+import { eventFormFieldFromDto } from '../model/event.mapper'
 
 type EventFormProps = {
   clubs: Club[]
@@ -28,17 +31,26 @@ export function EventForm({ clubs, defaultValues = emptyValues, submitLabel, loc
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<EventFormInput, unknown, EventFormValues>({
+    resolver: zodResolver(eventFormSchema),
     defaultValues,
   })
 
   const submit = handleSubmit(async (values) => {
-    // TODO(ch5-T6): bọc try/catch. Lỗi server → applyServerErrors(error, setError, eventFormFieldFromDto)
-    //   (400 → lỗi hiện dưới đúng ô, vd. "name" của server là ô "title"; 409 → toast; lỗi khác → errors.root.server)
-    // Test: EventForm.test.tsx
-    await onSubmit(values)
+    try {
+      await onSubmit(values)
+    } catch (error) {
+      // 400 → lỗi hiện dưới đúng ô; 409 → toast; lỗi khác → dòng lỗi chung
+      applyServerErrors(error, setError, eventFormFieldFromDto)
+    }
   })
+
+  // TODO(ch5-T6): bọc try/catch. Lỗi server → applyServerErrors(error, setError, eventFormFieldFromDto)
+  //   (400 → lỗi hiện dưới đúng ô, vd. "name" của server là ô "title"; 409 → toast; lỗi khác → errors.root.server)
+  // Test: EventForm.test.tsx
+
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-4 rounded-lg border border-line bg-surface p-6 shadow-md sm:p-8">

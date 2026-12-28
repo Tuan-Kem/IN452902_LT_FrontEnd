@@ -24,20 +24,23 @@ export const eventsApi = {
   },
 
   // TODO(ch5-T6): POST /api/events, body = toCreateEventDto(values); server trả 201 + EventDto → toEvent
+
   async create(values: EventFormValues): Promise<EventItem> {
-    void [values, toCreateEventDto, toEvent]
-    throw new Error('TODO(ch5-T6): viết eventsApi.create')
+    const res = await httpClient.post('/api/events', toCreateEventDto(values))
+    return toEvent(parseResponse(eventDtoSchema, res.data))
   },
+
+
 
   // TODO(ch5-T6): PUT /api/events/{id}, body = toCreateEventDto(values); server trả 204 (không có body)
   async update(id: string, values: EventFormValues): Promise<void> {
-    void [id, values]
-    throw new Error('TODO(ch5-T6): viết eventsApi.update')
+    await httpClient.put(`/api/events/${id}`, toCreateEventDto(values))
   },
+
+
 
   // TODO(ch5-T6): DELETE /api/events/{id} (204)
   async remove(id: string): Promise<void> {
-    void id
-    throw new Error('TODO(ch5-T6): viết eventsApi.remove')
+    await httpClient.delete(`/api/events/${id}`)
   },
 }
