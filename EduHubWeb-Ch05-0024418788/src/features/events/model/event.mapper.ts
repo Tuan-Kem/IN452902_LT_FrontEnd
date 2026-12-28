@@ -6,15 +6,31 @@ import type { EventFormInput, EventFormValues } from './event-form.schema'
 export function toEvent(dto: EventDto): EventItem {
   // TODO(ch5-T3): DTO → model. name → title; startTime, createdAt (chuỗi ISO) → Date; các trường khác giữ nguyên.
   // Test: event.mapper.test.ts
-  void dto
-  throw new Error('TODO(ch5-T3): viết toEvent')
+  return {
+    id: dto.id,
+    title: dto.name,
+    description: dto.description,
+    clubId: dto.clubId,
+    location: dto.location,
+    startAt: new Date(dto.startTime),
+    capacity: dto.capacity,
+    registeredCount: dto.registeredCount,
+    createdAt: new Date(dto.createdAt),
+  }
 }
+
 
 export function toCreateEventDto(values: EventFormValues): CreateEventDto {
   // TODO(ch5-T3): giá trị form → body gửi server. title → name (trim); startAt (Date) → startTime (toISOString());
   // description, location: trim; clubId, capacity giữ nguyên.
-  void values
-  throw new Error('TODO(ch5-T3): viết toCreateEventDto')
+  return {
+    name: values.title.trim(),
+    description: values.description.trim(),
+    clubId: values.clubId,
+    location: values.location.trim(),
+    startTime: values.startAt.toISOString(),
+    capacity: values.capacity,
+  }
 }
 
 export function toEventQueryDto(query: EventQuery): EventQueryDto {

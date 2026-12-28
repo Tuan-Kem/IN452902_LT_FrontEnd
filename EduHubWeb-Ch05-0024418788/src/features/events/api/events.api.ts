@@ -12,14 +12,15 @@ export const eventsApi = {
   //   Kiểm tra res.data bằng parseResponse(pagedSchema(eventDtoSchema), …) rồi map items bằng toEvent.
   //   Mẫu: clubsApi.list trong features/clubs/api/clubs.api.ts
   async list(query: EventQuery, signal?: AbortSignal): Promise<Paged<EventItem>> {
-    void [query, signal, httpClient, pagedSchema, parseResponse, eventDtoSchema, toEventQueryDto]
-    throw new Error('TODO(ch5-T3): viết eventsApi.list')
+    const res = await httpClient.get('/api/events', { params: toEventQueryDto(query), signal })
+    const page = parseResponse(pagedSchema(eventDtoSchema), res.data)
+    return { ...page, items: page.items.map(toEvent) }
   },
 
   // TODO(ch5-T3): GET /api/events/{id} → parseResponse(eventDtoSchema, …) → toEvent
   async getById(id: string, signal?: AbortSignal): Promise<EventItem> {
-    void [id, signal]
-    throw new Error('TODO(ch5-T3): viết eventsApi.getById')
+    const res = await httpClient.get(`/api/events/${id}`, { signal })
+    return toEvent(parseResponse(eventDtoSchema, res.data))
   },
 
   // TODO(ch5-T6): POST /api/events, body = toCreateEventDto(values); server trả 201 + EventDto → toEvent
