@@ -28,9 +28,18 @@ const loadEvent = cache(async (id: string) => {
 //   từ dữ liệu sự kiện: const { id } = await params; const event = await loadEvent(id);
 //   description = 160 ký tự đầu của event.description. Kiểm chứng: e2e/events.spec.ts (toHaveTitle)
 export async function generateMetadata({ params }: PageProps<'/events/[id]'>): Promise<Metadata> {
-  void params
-  void notFound
-  return {}
+  const { id } = await params
+  const event = await loadEvent(id)
+  const description = event.description.slice(0, 160)
+  return {
+    title: event.title,
+    description,
+    openGraph: {
+      title: event.title,
+      description,
+      type: 'article',
+    },
+  }
 }
 
 export default async function EventDetailPage({ params }: PageProps<'/events/[id]'>) {
