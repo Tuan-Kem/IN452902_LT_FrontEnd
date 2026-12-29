@@ -26,25 +26,57 @@ export type EventFormState = {
 //     ApiError 400 → đổi tên field server → tên ô form bằng eventFormFieldFromDto; return { message, fieldErrors, values }
 //  4. updateTag('events') rồi redirect('/admin/events')
 // Kiểm chứng: e2e/admin.spec.ts
-export async function getEvents(query: EventQuery): Promise<Paged<EventItem>> {
-  'use cache'
-  cacheLife('minutes') // danh sách đổi khi có người đăng ký → giữ ngắn
-  cacheTag('events')
-  const page = await serverFetch('/api/events', pagedSchema(eventDtoSchema), { query: toEventQueryDto(query) })
-  return { ...page, items: page.items.map(toEvent) }
-}
-// Mẫu: Server Action xoá sự kiện (kiểm quyền → gọi API → updateTag)
-// Không tìm thấy → null (trang gọi notFound()); lỗi khác ném tiếp cho error.tsx
-export async function getEvent(id: string): Promise<EventItem | null> {
-  'use cache'
-  cacheLife('minutes')
-  cacheTag('events', `event-${id}`)
-  try {
-    return toEvent(await serverFetch(`/api/events/${id}`, eventDtoSchema))
-  } catch (error) {
-    if (isApiError(error) && error.code === 'not_found') return null
-    throw error
+export async function createEventAction(_prev: EventFormState, formData: FormData): Promise<EventFormState> {
+  const session = await getSession()
+  if (session?.role !== 'Admin') return { message: 'Chỉ Admin được tạo sự kiện.' }
+
+  const values = Object.fromEntries(
+    ['title', 'description', 'clubId', 'location', 'startAt', 'capacity'].map((k) => [k, String(formData.get(k) ?? '')]),
+  )
+  // Cùng schema với form Ch05. Hai chỗ khác vì dữ liệu đến từ FormData trên server:
+  //  - capacity là chuỗi → đổi sang số
+  //  - "2027-01-09T08:00" của <input type="datetime-local"> không có múi giờ; server (Vercel) chạy UTC
+  //    nên gắn rõ giờ Việt Nam +07:00, nếu không sự kiện sẽ lệch 7 tiếng
+  const parsed = eventFormSchema.safeParse({
+    ...values,
+    startAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.startAt) ? `${values.startAt}:00+07:00` : values.startAt,
+    capacity: values.capacity === '' ? Number.NaN : Number(values.capacity),
+  })
+  if (!parsed.success) {
+    const errors = z.flattenError(parsed.error).fieldErrors
+    return {
+      fieldErrors: Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, v?.[0]])),
+      values,
+    }
   }
+
+  try {
+    await serverFetch('/api/events', eventDtoSchema, {
+      method: 'POST',
+      body: toCreateEventDto(parsed.data),
+      token: session.token,
+    })
+  } catch (error) {
+    if (!isApiError(error)) throw error
+    // 400 của server: đổi tên field DTO (name, startTime) → tên ô trong form (title, startAt)
+    const fieldErrors: EventFormState['fieldErrors'] = {}
+    for (const [field, message] of Object.entries(error.fieldErrors)) {
+      const formField = eventFormFieldFromDto[field as keyof typeof eventFormFieldFromDto]
+      if (formField) fieldErrors[formField] = message
+    }
+    return { message: error.message, fieldErrors, values }
+  }
+
+  updateTag('events') // xoá cache 'events' ngay → danh sách hiện sự kiện mới (read-your-writes)
+  redirect('/admin/events')
+}
+
+// Mẫu: Server Action xoá sự kiện (kiểm quyền → gọi API → updateTag)
+export async function deleteEventAction(eventId: string): Promise<void> {
+  const session = await getSession()
+  if (session?.role !== 'Admin') throw new Error('Chỉ Admin được xoá sự kiện.')
+  await serverFetch(`/api/events/${eventId}`, undefined, { method: 'DELETE', token: session.token })
+  updateTag('events')
 }
 
 
